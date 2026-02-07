@@ -26,7 +26,7 @@ import auto.Auto;
 import chains.Chain;
 import chains.ChainMaker;
 
-@Autonomous(name = "QAutoTest2", group = "Autonomous")
+//@Autonomous(name = "QAutoTest2", group = "Autonomous")
 @Configurable
 public class QTest2 extends Auto {
 
