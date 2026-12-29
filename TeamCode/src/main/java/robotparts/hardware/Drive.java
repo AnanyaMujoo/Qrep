@@ -1,95 +1,49 @@
 package robotparts.hardware;
 
-import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
-
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
-
-import geometry.Pose;
-import geometry.Vector;
 import robotparts.hardware.templates.DriveTemplate;
 
 public class Drive extends DriveTemplate {
-    public GoBildaPinpointDriver pinpoint;
 
+    // Tune these with the drivers.
+    public static double DRIVE_SPEED = 1.0;     // top speed, 0 to 1
+    public static double TURN_SPEED = 0.6;      // top turning speed, 0 to 1
+    public static double SLOW_SPEED = 0.4;      // multiplies everything in slow mode
+    public static double STRAFE_BOOST = 1.1;    // makes up for mecanum wheels slipping sideways
+    public static double STICK_DEADZONE = 0.05; // ignores a stick that doesn't quite center
+
+    // Same mecanum move() as the template, with the BioBuzz motor names.
     @Override
     public void init() {
-        super.init();
-        pinpoint = QhardwareMap.get().get(GoBildaPinpointDriver.class, "od");
-        /*
-         *  Set the odometry pod positions relative to the point that you want the position to be measured from.
-         *
-         *  The X pod offset refers to how far sideways from the tracking point the X (forward) odometry pod is.
-         *  Left of the center is a positive number, right of center is a negative number.
-         *
-         *  The Y pod offset refers to how far forwards from the tracking point the Y (strafe) odometry pod is.
-         *  Forward of center is a positive number, backwards is a negative number.
-         */
-        pinpoint.setOffsets(-159, -140, DistanceUnit.MM); //these are tuned for 3110-0002-0001 Product Insight #1
-        pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        /*
-         * Set the direction that each of the two odometry pods count. The X (forward) pod should
-         * increase when you move the robot forward. And the Y (strafe) pod should increase when
-         * you move the robot to the left.
-         */
-        //TODO check-+
-        pinpoint.setEncoderDirections(GoBildaPinpointDriver.EncoderDirection.FORWARD,
-                GoBildaPinpointDriver.EncoderDirection.FORWARD);
-
-        pinpoint.resetPosAndIMU();
-
-        pinpoint.setPosition(new Pose2D(DistanceUnit.MM, 0, 0, AngleUnit.DEGREES, 0));
+        frontRight = createMotor("front_right", MOTOR_REVERSE, MOTOR_FLOAT);
+        backRight = createMotor("back_right", MOTOR_REVERSE, MOTOR_FLOAT);
+        frontLeft = createMotor("front_left", MOTOR_FORWARD, MOTOR_FLOAT);
+        backLeft = createMotor("back_left", MOTOR_FORWARD, MOTOR_FLOAT);
     }
 
-    public static final Vector fieldCenterToTarget = new Vector(81, 0).rotate(Math.toRadians(221));
+    private boolean slowMode = false;
 
+    public void toggleSlowMode() { slowMode = !slowMode; }
+    public boolean isSlowMode() { return slowMode; }
 
-//    public void setHeading
-
-
-    public void updateOdometryFromLimey(Pose fromLimey){
-        Vector targetToLimey = new Vector(fromLimey.getY(), 2).rotate(Math.toRadians(45));
-        Vector fieldCenterToLimey = fieldCenterToTarget.add(targetToLimey);
-        Pose2D robotPose = new Pose2D(DistanceUnit.INCH, fieldCenterToLimey.getX(), fieldCenterToLimey.getY(), AngleUnit.DEGREES, 225);
+    public void moveWithSticks(double forward, double strafe, double turn) {
+        moveWithSticks(forward, strafe, turn, slowMode);
     }
 
-//    public Pose toFieldCentric(Pose fromLimey, double turretAngle){
-//        double turretAngleProper = -turretAngle;
-//        Vector targetToLimey = new Vector(fromLimey.getY(), 0).rotate(Math.toRadians(45+fromLimey.getAngle()));
-//
-//
-//
-//
-//    }
+    /** Driver control. Takes raw stick values and makes small stick movements gentler. */
+    public void moveWithSticks(double forward, double strafe, double turn, boolean slow) {
+        double speed = slow ? SLOW_SPEED : 1;
 
+        // Shape how far the stick is pushed, not each axis, so the direction stays the same.
+        double push = Math.hypot(forward, strafe);
+        double driveScale = push == 0 ? 0 : shape(push) / push * DRIVE_SPEED * speed;
+        double turnPower = Math.signum(turn) * shape(Math.abs(turn)) * TURN_SPEED * speed;
 
-
-
-
-    public void updateOdometry() {
-        pinpoint.update();
+        move(forward * driveScale, strafe * driveScale * STRAFE_BOOST, turnPower);
     }
 
-    public void setPosition(Pose pose){
-        pinpoint.setPosition(new Pose2D(DistanceUnit.INCH, pose.getX(), pose.getY(), AngleUnit.DEGREES, pose.getAngle()));
-    }
-
-    public Pose2D getOdoPose() {
-        return pinpoint.getPosition();
-    }
-
-    public double getX() {
-        return pinpoint.getPosition().getX(DistanceUnit.INCH);
-    }
-
-    public double getY() {
-        return pinpoint.getPosition().getY(DistanceUnit.INCH);
-    }
-
-
-    public double getHeading() {
-        return pinpoint.getPosition().getHeading(AngleUnit.DEGREES);
+    // 0 inside the deadzone, then a squared curve up to 1 at full stick.
+    private static double shape(double amount) {
+        double x = (Math.min(amount, 1) - STICK_DEADZONE) / (1 - STICK_DEADZONE);
+        return x <= 0 ? 0 : x * x;
     }
 }
-

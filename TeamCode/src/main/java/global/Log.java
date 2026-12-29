@@ -41,6 +41,7 @@ public interface Log extends Common {
 
     default void updateTelemetry() {
         synchronized (telemetryQueue) {
+            warnings.get().forEach(warning -> Qtelemetry.get().addData("WARNING", warning));
             Map.Entry<String, Supplier<Object>> entry;
             while ((entry = telemetryQueue.poll()) != null) {
                 Qtelemetry.get().addData(entry.getKey(), entry.getValue().get());

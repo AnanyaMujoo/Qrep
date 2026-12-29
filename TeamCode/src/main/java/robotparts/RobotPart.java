@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import global.Common;
 import robotparts.electronics.ColorSensor;
 import robotparts.electronics.Electronic;
+import robotparts.electronics.MissingMotor;
 import robotparts.electronics.Motor;
 import robotparts.electronics.MotorWithEncoder;
 import robotparts.electronics.MotorWithEncoderRotational;
@@ -29,8 +30,15 @@ public abstract class RobotPart implements Common {
 
 
     private final ArrayList<Electronic> electronics;
+    private final ArrayList<String> missingMotors = new ArrayList<>();
 
     public abstract void init();
+
+    /**
+     * Runs every loop, after loopTele() and any chain. Put a mechanism's own logic here,
+     * such as holding a target speed, so the OpMode only has to handle buttons.
+     */
+    public void update() {}
 
     public RobotPart(){
         electronics = new ArrayList<>();
@@ -41,8 +49,26 @@ public abstract class RobotPart implements Common {
         electronics.add(electronic);
         return electronic;
     }
+
+    private DcMotorEx getMotor(String name){
+        DcMotorEx motor = QhardwareMap.get().tryGet(DcMotorEx.class, name);
+        if(motor == null){
+            missingMotors.add(name);
+            return MissingMotor.create();
+        }
+        return motor;
+    }
+
+    /** If a motor isn't in the configuration, turns this whole part off and warns the drivers. */
+    public void turnOffIfMotorMissing(){
+        if(!missingMotors.isEmpty()){
+            electronics.forEach(Electronic::disable);
+            warnings.get().add(getClass().getSimpleName() + " is OFF. Not in the configuration: " + String.join(", ", missingMotors));
+        }
+    }
+
     public Motor createMotor(String name, DcMotor.Direction dir, DcMotor.ZeroPowerBehavior zp) {
-        return addElectronic(new Motor(QhardwareMap.get().get(DcMotorEx.class, name), dir, zp));
+        return addElectronic(new Motor(getMotor(name), dir, zp));
     }
 
 
@@ -52,7 +78,7 @@ public abstract class RobotPart implements Common {
              boolean invertedEncoder, double pulleyRadius, double motorToPulleyGearRatio,
              double maximumDistance, double snapToZeroPower, double snapToZeroTime,
              double snapToZeroDistance){
-        return addElectronic(new MotorWithEncoder(QhardwareMap.get().get(DcMotorEx.class, name),
+        return addElectronic(new MotorWithEncoder(getMotor(name),
                 dir, zpb, invertedEncoder, pulleyRadius, motorToPulleyGearRatio, maximumDistance,
                 snapToZeroPower, snapToZeroTime, snapToZeroDistance));
     }
@@ -60,7 +86,7 @@ public abstract class RobotPart implements Common {
     public MotorWithEncoderRotational createMotorWithEncoderRotational
             (String name, DcMotor.Direction dir, DcMotor.ZeroPowerBehavior zpb,
              boolean invertedEncoder,double encoderTicksPerRevolution, double motorToOutputGearRatio){
-        return addElectronic(new MotorWithEncoderRotational(QhardwareMap.get().get(DcMotorEx.class, name),
+        return addElectronic(new MotorWithEncoderRotational(getMotor(name),
                 dir, zpb, invertedEncoder, encoderTicksPerRevolution, motorToOutputGearRatio));
     }
 
@@ -76,8 +102,9 @@ public abstract class RobotPart implements Common {
         return addElectronic(new ColorSensor(QhardwareMap.get().get(NormalizedColorSensor.class, name)));
     }
 
-    public void takeAccessFromMainThread(){ electronics.forEach(Electronic::takeAccessFromMainThread); }
-    public void returnAccessToMainThread(){ electronics.forEach(Electronic::returnAccessToMainThread); }
+    /** While a chain uses this part, TeleOp can't move its motors. */
+    public void startChainUse(){ electronics.forEach(Electronic::startChainUse); }
+    public void endChainUse(){ electronics.forEach(Electronic::endChainUse); }
     public void stop(){ electronics.forEach(Electronic::stop);}
 
 

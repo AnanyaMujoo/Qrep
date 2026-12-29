@@ -36,9 +36,9 @@ public abstract class Tele extends OpMode implements Initializer, TeleChain {
 
     @Override
     public final void loop() {
-        loopTele();
         gpA.updateButtonEvents();
         gpB.updateButtonEvents();
+        loopTele();
         _loop();
     }
 

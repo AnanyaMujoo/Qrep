@@ -14,7 +14,7 @@ public class ContinuousServo extends Electronic{
     }
 
     public void setPower(double p){
-        if(access.doesCurrentThreadHaveAccess()){
+        if(canMove()){
             crservo.setPower(p);
         }
     }

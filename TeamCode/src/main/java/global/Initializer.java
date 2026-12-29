@@ -4,21 +4,20 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import java.util.ArrayList;
 
-import chains.ChainThread;
-import chains.EncoderThread;
+import chains.ChainRunner;
 import robotparts.RobotConfig;
 import robotparts.RobotPart;
+import robotparts.electronics.Electronic;
 import robotparts.electronics.Encoder;
 import robotparts.electronics.MotorWithEncoder;
+import robotparts.electronics.MotorWithEncoderRotational;
 import utility.AutoInstantiate;
-import utility.ThreadBase;
 
 public interface Initializer extends Common, Log {
     default void _init(OpMode thisOpMode) {
-        mainThread.set(Thread.currentThread());
-
         Qtelemetry.set(thisOpMode.telemetry);
         resetTelemetryQueue();
+        warnings.set(new ArrayList<>());
         displayAndUpdateTelemetry("Status", "Initializing...");
 
 
@@ -30,11 +29,9 @@ public interface Initializer extends Common, Log {
         allMotorWithEncoderRotational.set(new ArrayList<>());
         AutoInstantiate.initializeStaticFields(RobotConfig.class);
         allRobotParts.get().forEach(RobotPart::init);
+        allRobotParts.get().forEach(RobotPart::turnOffIfMotorMissing);
         Encoder.setHubsToBulkRead(QhardwareMap.get());
-        allThreads.set(new ArrayList<>());
-        chainThread.set(new ChainThread(Constants.CHAIN_THREAD_REFRESH_RATE));
-        encoderThread.set(new EncoderThread(Constants.ENCODER_THREAD_REFRESH_RATE));
-        allThreads.get().forEach(ThreadBase::start);
+        chainRunner.set(new ChainRunner());
 
         //
 //        gameTime = new ElapsedTime();
@@ -67,13 +64,18 @@ public interface Initializer extends Common, Log {
 //        if (showTelemetry) {
 //            log.showTelemetry();
 //        }
+        allMotorWithEncoders.get().forEach(MotorWithEncoder::updateEncoderPosition);
+        allMotorWithEncoderRotational.get().forEach(MotorWithEncoderRotational::updateEncoderPosition);
+        Electronic.runWithAccess(() -> {
+            chainRunner.get().update();
+            allRobotParts.get().forEach(RobotPart::update);
+        });
         allMotorWithEncoders.get().forEach(MotorWithEncoder::updatePositionHolder);
-        allThreads.get().forEach(ThreadBase::checkForExceptionAndTellMainThread);
         updateTelemetry();
     }
 
     default void _stop() {
-        allThreads.get().forEach(ThreadBase::stopThread);
+        chainRunner.get().cancel();
 //        bot.stop();
 //        sync.logDelay();
 //        log.showLogs();

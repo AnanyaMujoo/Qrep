@@ -1,7 +1,5 @@
 package chains;
 
-import static global.Common.chainThread;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 

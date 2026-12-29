@@ -21,10 +21,12 @@ public class Motor extends Electronic {
     }
 
     public void setPower(double p){
-        if(access.doesCurrentThreadHaveAccess()){
+        if(canMove()){
             motor.setPower(p);
         }
     }
+
+    public double getPower() { return motor.getPower(); }
 
     @Override
     public void stop(){ setPower(0); }

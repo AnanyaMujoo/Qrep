@@ -1,13 +1,13 @@
 package chains;
 
-import static global.Common.chainThread;
+import static global.Common.chainRunner;
 
 import java.util.function.Supplier;
 
 public interface ChainMaker extends Supplier<Chain>, Runnable {
     @Override
     default void run(){
-        chainThread.get().cancel();
-        chainThread.get().addChain(get());
+        chainRunner.get().cancel();
+        chainRunner.get().addChain(get());
     }
 }

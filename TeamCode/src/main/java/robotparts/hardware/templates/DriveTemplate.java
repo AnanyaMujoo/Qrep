@@ -16,11 +16,17 @@ public class DriveTemplate extends RobotPart {
         backLeft = createMotor("bl", MOTOR_FORWARD, MOTOR_FLOAT);
     }
 
+    /**
+     * Mecanum mix for rollers that form an X seen from above.
+     * If a wheel would need more than full power, all four are scaled down together,
+     * so the robot slows down instead of changing direction.
+     */
     public void move(double forwardPower, double strafePower, double turnPower) {
-        frontRight.setPower(forwardPower - strafePower - turnPower);
-        backRight.setPower(forwardPower + strafePower - turnPower);
-        frontLeft.setPower(forwardPower + strafePower + turnPower);
-        backLeft.setPower(forwardPower - strafePower + turnPower);
+        double scale = Math.max(1, Math.abs(forwardPower) + Math.abs(strafePower) + Math.abs(turnPower));
+        frontRight.setPower((forwardPower - strafePower - turnPower) / scale);
+        backRight.setPower((forwardPower + strafePower - turnPower) / scale);
+        frontLeft.setPower((forwardPower + strafePower + turnPower) / scale);
+        backLeft.setPower((forwardPower - strafePower + turnPower) / scale);
     }
 
 }
