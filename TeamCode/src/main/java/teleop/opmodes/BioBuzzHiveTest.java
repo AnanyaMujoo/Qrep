@@ -1,78 +1,77 @@
 package teleop.opmodes;
 
-import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
-import java.util.List;
-
-import vision.Ball;
 import vision.HiveCamera;
 import vision.TagCamera;
 
 /**
- * Counts the balls the front webcam sees in a hive cell, and reads AprilTags with the back Limelight.
- * Doesn't use any motors.
- * Gamepad 1: line the green box up with the cell's opening. D-pad moves it, right bumper makes it
- * bigger, left bumper makes it smaller. Works before and after Play.
+ * Counts the balls in the raised hive cells with the front webcam, and finds the cells with the back Limelight.
+ * Doesn't use any motors. There's nothing to line up: just point the webcam at the hive from up to about 4 feet away.
+ * Before Play, "Camera Stream" on the Driver Station shows where it looks (green) and the balls it counts (dots).
+ * After Play, it saves a picture every second for 30 seconds, for tuning.
  */
 @TeleOp(name = "BioBuzz Hive Test", group = "Qbit")
 public class BioBuzzHiveTest extends OpMode {
 
-    private static final double BOX_SPEED = 0.2; // Parts of the picture per second.
+    private static final double OLD = 1; // Seconds.
 
     private HiveCamera hive;
     private TagCamera tags;
-    private double lastTime;
+    private String pipeline = "checking...";
+    private double lastCheck = -10;
 
     @Override
     public void init() {
-        hive = new HiveCamera();
-        hive.start(hardwareMap, "Webcam 1");
         tags = new TagCamera();
         tags.start(hardwareMap, "limelight", 0);
-        lastTime = time;
+        hive = new HiveCamera();
+        hive.start(hardwareMap, "Webcam 1");
     }
 
     @Override
-    public void init_loop() { update(); }
+    public void init_loop() {
+        if (time - lastCheck > 2) { // Not every time, because it's slow.
+            pipeline = tags.checkPipeline();
+            lastCheck = time;
+        }
+        show();
+    }
 
     @Override
-    public void loop() { update(); }
+    public void start() { hive.savePictures(1, 30); }
+
+    @Override
+    public void loop() { show(); }
 
     @Override
     public void stop() {
         if (tags != null) tags.stop(); // The SDK closes the webcam.
     }
 
-    private void update() {
-        moveBox();
+    private void show() {
+        telemetry.addData("Webcam", "%s, %.0f pictures a second", hive.getState(), hive.getSpeed());
+        showHive("Red hive", hive.getReading(HiveCamera.Hive.RED));
+        showHive("Blue hive", hive.getReading(HiveCamera.Hive.BLUE));
+        telemetry.addData("Pictures", hive.getPictureStatus());
 
-        telemetry.addData("Webcam", hive.getState());
-        telemetry.addData("Box", "x %.2f, y %.2f, width %.2f", hive.getBoxX(), hive.getBoxY(), hive.getBoxWidth());
-        if (hive.isReady()) {
-            telemetry.addData("Pollen seen", hive.getCount(Ball.Type.POLLEN));
-            telemetry.addData("Red nectar seen", hive.getCount(Ball.Type.RED_NECTAR));
-            telemetry.addData("Blue nectar seen", hive.getCount(Ball.Type.BLUE_NECTAR));
-        } else {
-            telemetry.addData("Hive", "counting...");
-        }
-
-        telemetry.addData("Limelight", tags.getStatus());
-        List<LLResultTypes.FiducialResult> seen = tags.getTags();
-        telemetry.addData("Tags seen", seen.size());
-        for (LLResultTypes.FiducialResult tag : seen) {
-            telemetry.addData("Tag " + tag.getFiducialId(), "%s, %.1f deg sideways, %.1f deg up",
-                    TagCamera.getCell(tag.getFiducialId()), tag.getTargetXDegrees(), tag.getTargetYDegrees());
+        telemetry.addData("Limelight", "%s, pipeline %s", tags.getStatus(), pipeline);
+        telemetry.addData("Tags seen", tags.getTags().size());
+        for (TagCamera.Cell cell : tags.getCells()) {
+            telemetry.addData("Cell " + cell.name, "%s, tags %s, %.1f deg sideways, %.1f deg up, %s",
+                    cell.raised == null ? "up or down?" : cell.raised ? "UP" : "down", cell.ids, cell.sideways, cell.up,
+                    cell.distance == 0 ? "no distance" : Math.round(cell.distance) + " in away");
         }
     }
 
-    private void moveBox() {
-        double step = BOX_SPEED * Math.min(time - lastTime, 0.1);
-        lastTime = time;
-        double x = (gamepad1.dpad_right ? step : 0) - (gamepad1.dpad_left ? step : 0);
-        double y = (gamepad1.dpad_down ? step : 0) - (gamepad1.dpad_up ? step : 0); // Down is positive in a picture.
-        double width = (gamepad1.right_bumper ? step : 0) - (gamepad1.left_bumper ? step : 0);
-        if (x != 0 || y != 0 || width != 0) hive.adjustBox(x, y, width);
+    private void showHive(String name, HiveCamera.Reading reading) {
+        if (reading == null) {
+            telemetry.addData(name, "not seen, get closer or aim higher");
+            return;
+        }
+        telemetry.addData(name, "%d pollen, %d red, %d blue (%s, %d of 4 tags%s)",
+                reading.pollen, reading.redNectar, reading.blueNectar, reading.cell, reading.tags,
+                reading.age() > OLD ? ", OLD, " + Math.round(reading.age()) + " s ago" : "");
     }
 }
